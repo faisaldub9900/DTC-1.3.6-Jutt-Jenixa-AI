@@ -1,0 +1,72 @@
+name: Build DTC 1.3.6 Jutt Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "Deployed HTTPS Netlify URL for the Jenixa AI web app"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract uploaded source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="Jenixa_AI_Android_APK_Builder_DTC_TP_SL_Custom_Icon.zip"
+          test -f "$ARCHIVE"
+          unzip -q "$ARCHIVE" -d extracted
+          test -f extracted/jenixa_work/package.json
+          cp -a extracted/jenixa_work/. .
+
+      - name: Validate app URL
+        env:
+          APP_URL: ${{ inputs.app_url }}
+        run: |
+          node -e "const u=new URL(process.env.APP_URL); if(u.protocol!=='https:') process.exit(1);"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Configure Android app URL and sync
+        env:
+          JENIXA_APP_URL: ${{ inputs.app_url }}
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DTC-1.3.6-Jutt-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
